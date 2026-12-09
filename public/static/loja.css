@@ -213,3 +213,10 @@ button{font-family:inherit}
 .ped-pago{background:var(--azul);color:var(--branco)}
 .ped-cancelado{background:var(--erro);color:var(--branco)}
 .btn-link{background:none;border:0;text-decoration:underline;cursor:pointer;padding:0;font:inherit;color:inherit}
+/* paginas institucionais (09/12/2026) */
+.institucional{max-width:820px;margin:0 auto;padding:0 20px 60px;line-height:1.65;font-size:15px;overflow-wrap:anywhere}
+.institucional img{max-width:100%;height:auto}
+.institucional table{max-width:100%;display:block;overflow-x:auto}
+.institucional h2{font-weight:500;font-size:20px;margin:28px 0 8px}
+.institucional a{text-decoration:underline}
+.cab-inst{max-width:820px;margin-left:auto;margin-right:auto}

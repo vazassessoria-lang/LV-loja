@@ -17,6 +17,10 @@ export async function garantirSchema(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS produto_categoria (produto_id INTEGER, categoria_id INTEGER, PRIMARY KEY (produto_id, categoria_id))`),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS loja_config (chave TEXT PRIMARY KEY, valor TEXT)'),
   ]);
+  // colunas novas (09/12/2026): SEO das categorias, igual ao configurado na Nuvemshop
+  for (const col of ['seo_titulo TEXT', 'seo_descricao TEXT', 'descricao TEXT']) {
+    try { await env.DB.prepare('ALTER TABLE categorias ADD COLUMN ' + col).run(); } catch (_) { /* ja existe */ }
+  }
 }
 
 function chaveDashboard(env) { return env.DASHBOARD_KEY || 'lvprod-9Mn4Vy3Q'; }
@@ -55,7 +59,7 @@ export function normalizarProduto(p) {
     const temEstoque = estoque == null ? (v.bling_saldo != null && v.bling_saldo > 0) : estoque > 0;
     const cross = v.bling_crossdocking != null ? Number(v.bling_crossdocking) : (temEstoque ? 0 : 2);
     return {
-      id: v.id, sku: v.sku || '', preco, preco_de: precoDe,
+      id: v.id, sku: v.sku || '', gtin: v.barcode || '', preco, preco_de: precoDe,
       estoque, disponivel: !gerencia || estoque > 0,
       peso_g: Math.round((Number(v.weight) || 0) * 1000) || null,
       valores: (v.values || []).map(pt), imagem_id: v.image_id || null,
@@ -94,9 +98,11 @@ export async function sincronizar(env, opts) {
   const res = { categorias: 0, produtos: 0, paginas: 0, desativados: 0 };
   // categorias
   const cats = (await painel(env, '/api/loja/categorias')).categorias || [];
-  const stCat = env.DB.prepare('INSERT INTO categorias (id, handle, nome, parent, sincronizado_em) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET handle=excluded.handle, nome=excluded.nome, parent=excluded.parent, sincronizado_em=excluded.sincronizado_em');
+  const stCat = env.DB.prepare(`INSERT INTO categorias (id, handle, nome, parent, sincronizado_em, seo_titulo, seo_descricao, descricao) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET handle=excluded.handle, nome=excluded.nome, parent=excluded.parent, sincronizado_em=excluded.sincronizado_em,
+    seo_titulo=excluded.seo_titulo, seo_descricao=excluded.seo_descricao, descricao=excluded.descricao`);
   for (let i = 0; i < cats.length; i += 80) {
-    await env.DB.batch(cats.slice(i, i + 80).map((c) => stCat.bind(c.id, pt(c.handle), pt(c.name), c.parent || 0, inicio)));
+    await env.DB.batch(cats.slice(i, i + 80).map((c) => stCat.bind(c.id, pt(c.handle), pt(c.name), c.parent || 0, inicio, pt(c.seo_title) || null, pt(c.seo_description) || null, pt(c.description) || null)));
   }
   res.categorias = cats.length;
   // produtos
@@ -153,6 +159,22 @@ export async function produtoPorId(env, id) {
 
 export async function categoriaPorHandle(env, handle) {
   return env.DB.prepare('SELECT * FROM categorias WHERE handle=? ORDER BY parent LIMIT 1').bind(handle).first();
+}
+
+// Categoria pelo caminho inteiro (/saias/shorts/basicos2/): segue pai -> filha, igual a Nuvemshop.
+// Devolve { cat, migalha: [[nome, caminho], ...] } ou null.
+export async function categoriaPorCaminho(env, partes) {
+  let pai = 0, cat = null, caminho = '/';
+  const migalha = [];
+  for (const h of partes) {
+    cat = await env.DB.prepare('SELECT * FROM categorias WHERE handle=? AND parent=? LIMIT 1').bind(h, pai).first();
+    if (!cat) break;
+    caminho += h + '/'; migalha.push([cat.nome, caminho]); pai = cat.id;
+  }
+  if (cat) return { cat, migalha };
+  // caminho fora da arvore: aceita a ultima parte sozinha (como antes)
+  const c = await categoriaPorHandle(env, partes[partes.length - 1]);
+  return c ? { cat: c, migalha: [[c.nome, '/' + partes.join('/') + '/']] } : null;
 }
 
 export async function listarProdutos(env, f) {

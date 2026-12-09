@@ -1,15 +1,17 @@
 // Leticia Vaz Store — loja propria (Cloudflare Worker + D1). v0.1 em paralelo a Nuvemshop.
 // Rotas iguais as da loja atual (/produtos/{handle}/, /{categoria}/, /{categoria}/{sub}/) pra virada sem perder Google.
-import { garantirSchema, sincronizar, produtoPorHandle, produtoPorId, categoriaPorHandle, listarProdutos } from './catalogo.js';
+import { garantirSchema, sincronizar, produtoPorHandle, produtoPorId, categoriaPorHandle, categoriaPorCaminho, listarProdutos } from './catalogo.js';
+import { robotsTxt, sitemapXml } from './seo.js';
+import { importarPaginas, paginaPorHandle, REDIRECIONAR_TEMP } from './paginas.js';
 import { cotarFrete } from './frete.js';
-import { MENU, home, paginaCategoria, paginaProduto, paginaBusca, pagina404, paginaSacola, paginaEntrar, paginaConta, paginaFinalizar, paginaPedido } from './views.js';
+import { MENU, home, paginaCategoria, paginaProduto, paginaBusca, pagina404, paginaSacola, paginaEntrar, paginaConta, paginaFinalizar, paginaPedido, paginaInstitucional, paginaContato } from './views.js';
 import { montarPedido, criarPedido, pedidoPorNumero, pedidosDaCliente, marcarPago, enviarBling, cancelarPedido } from './pedidos.js';
 import { COOKIE_SACOLA, lerCookie, cookie, novoId, resumo, alterar, vincularCpf } from './sacola.js';
 import { COOKIE_CONTA, cpfValido, cpfMascarado, clienteLogada } from './conta.js';
 import { painelPost } from './catalogo.js';
 import { listar as listarEnderecos, salvar as salvarEndereco, remover as removerEndereco, tornarPrincipal } from './enderecos.js';
 
-const VERSAO = '0.4.0';
+const VERSAO = '0.5.0';
 const COOKIE_VOLTAR = 'lv_voltar';
 
 function html(env, corpo, status, privada, extra) {
@@ -28,10 +30,19 @@ function chaveOk(request, env) {
 async function rotear(request, env, ctx) {
   const url = new URL(request.url);
   let path = url.pathname;
-  if (path === '/robots.txt') {
-    const corpo = env.LOJA_NOINDEX === '1' ? 'User-agent: *\nDisallow: /\n' : 'User-agent: *\nAllow: /\n';
-    return new Response(corpo, { headers: { 'content-type': 'text/plain' } });
+  if (path === '/robots.txt') return new Response(robotsTxt(env), { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  if (path === '/sitemap.xml') {
+    await garantirSchema(env);
+    const h = { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' };
+    if (env.LOJA_NOINDEX === '1') h['x-robots-tag'] = 'noindex';
+    return new Response(await sitemapXml(env), { headers: h });
   }
+  // Enderecos "de sistema" da Nuvemshop que o Google/clientes ainda tem salvos -> equivalente aqui (301 = definitivo)
+  if (/^\/(br\/)?search\/?$/.test(path)) return Response.redirect(url.origin + '/busca' + (url.searchParams.get('q') ? '?q=' + encodeURIComponent(url.searchParams.get('q')) : ''), 301);
+  if (/^\/account(\/|$)/.test(path)) return Response.redirect(url.origin + '/conta/', 301);
+  if (/^\/(br\/)?(comprar|cart|checkout|comprar-express|completar-compra-express)(\/|$)/.test(path)) return Response.redirect(url.origin + '/carrinho/', 301);
+  const mPag = path.match(/^(\/.+?)\/page\/\d+\/?$/);
+  if (mPag) return Response.redirect(url.origin + mPag[1] + '/', 301);
   if (path === '/health') {
     let sync = null;
     try { const r = await env.DB.prepare("SELECT valor FROM loja_config WHERE chave='ultima_sync'").first(); sync = r ? JSON.parse(r.valor) : null; } catch (_) {}
@@ -145,6 +156,11 @@ async function rotear(request, env, ctx) {
     else { const p = await pedidoPorNumero(env, n); r = p ? { ok: true, pedido: p } : { ok: false, erro: 'pedido não encontrado' }; }
     return json(r, r.ok ? 200 : 400);
   }
+  if (path === '/api/admin/paginas/importar' && request.method === 'POST') {
+    if (!chaveOk(request, env)) return json({ ok: false, erro: 'nao autorizado' }, 401);
+    const b = await request.json().catch(() => ({}));
+    return json({ ok: true, paginas: await importarPaginas(env, Array.isArray(b.handles) ? b.handles : null) });
+  }
   if (path === '/api/admin/sync' && request.method === 'POST') {
     if (!chaveOk(request, env)) return json({ ok: false, erro: 'nao autorizado' }, 401);
     try { return json(Object.assign({ ok: true }, await sincronizar(env))); }
@@ -209,18 +225,30 @@ async function rotear(request, env, ctx) {
   }
   if (!path.endsWith('/')) return Response.redirect(url.origin + path + '/' + url.search, 301);
   const partes = path.split('/').filter(Boolean);
+  if (path === '/produtos/') {
+    return html(env, paginaCategoria(env, 'Produtos', await listarProdutos(env, { limite: 200, ordem: url.searchParams.get('ordem') }), '/produtos/'));
+  }
+  if (path === '/contato/') return html(env, paginaContato(env));
+  if (partes.length === 1 && REDIRECIONAR_TEMP[partes[0]]) {
+    return new Response(null, { status: 302, headers: { location: REDIRECIONAR_TEMP[partes[0]], 'cache-control': 'no-store' } });
+  }
   if (partes[0] === 'produtos' && partes.length === 2) {
     const p = await produtoPorHandle(env, decodeURIComponent(partes[1]));
     return p ? html(env, paginaProduto(env, p)) : html(env, pagina404(env), 404);
   }
-  if (partes.length === 1 || partes.length === 2) {
-    const handle = decodeURIComponent(partes[partes.length - 1]);
-    const c = await categoriaPorHandle(env, handle);
-    if (c) {
+  if (partes.length >= 1 && partes.length <= 4) {
+    const achou = await categoriaPorCaminho(env, partes.map((x) => decodeURIComponent(x)));
+    if (achou) {
+      const c = achou.cat;
       const m = MENU.find((x) => x.h === partes[0]);
       const titulo = partes.length === 1 ? (m ? m.nome : c.nome) : c.nome;
+      if (partes.length === 1 && m) achou.migalha[0][0] = m.nome;
       const subs = partes.length === 1 && m ? m.subs.map((s) => [s[0], '/' + m.h + '/' + s[1] + '/']) : null;
-      return html(env, paginaCategoria(env, titulo, await listarProdutos(env, { categoriaId: c.id, limite: 96, ordem: url.searchParams.get('ordem') }), path, subs));
+      return html(env, paginaCategoria(env, titulo, await listarProdutos(env, { categoriaId: c.id, limite: 96, ordem: url.searchParams.get('ordem') }), path, subs, c, achou.migalha));
+    }
+    if (partes.length === 1) {
+      const pg = await paginaPorHandle(env, decodeURIComponent(partes[0]));
+      if (pg) return html(env, paginaInstitucional(env, pg));
     }
   }
   return html(env, pagina404(env), 404);
