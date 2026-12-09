@@ -2,13 +2,15 @@
 // Rotas iguais as da loja atual (/produtos/{handle}/, /{categoria}/, /{categoria}/{sub}/) pra virada sem perder Google.
 import { garantirSchema, sincronizar, produtoPorHandle, produtoPorId, categoriaPorHandle, listarProdutos } from './catalogo.js';
 import { cotarFrete } from './frete.js';
-import { MENU, home, paginaCategoria, paginaProduto, paginaBusca, pagina404, paginaSacola, paginaEntrar, paginaConta } from './views.js';
+import { MENU, home, paginaCategoria, paginaProduto, paginaBusca, pagina404, paginaSacola, paginaEntrar, paginaConta, paginaFinalizar, paginaPedido } from './views.js';
+import { montarPedido, criarPedido, pedidoPorNumero, pedidosDaCliente, marcarPago, enviarBling, cancelarPedido } from './pedidos.js';
 import { COOKIE_SACOLA, lerCookie, cookie, novoId, resumo, alterar, vincularCpf } from './sacola.js';
 import { COOKIE_CONTA, cpfValido, cpfMascarado, clienteLogada } from './conta.js';
 import { painelPost } from './catalogo.js';
 import { listar as listarEnderecos, salvar as salvarEndereco, remover as removerEndereco, tornarPrincipal } from './enderecos.js';
 
-const VERSAO = '0.3.0';
+const VERSAO = '0.4.0';
+const COOKIE_VOLTAR = 'lv_voltar';
 
 function html(env, corpo, status, privada, extra) {
   const h = Object.assign({ 'content-type': 'text/html; charset=utf-8', 'cache-control': privada ? 'private, no-store' : 'public, max-age=60' }, extra || {});
@@ -114,6 +116,35 @@ async function rotear(request, env, ctx) {
     if (dev) { try { await painelPost(env, '/api/loja/conta/sair', { device: dev }); } catch (_) {} }
     return json({ ok: true }, 200, { 'set-cookie': LIMPA_CONTA });
   }
+  // --- finalizar compra / pedido ---
+  if (path === '/api/finalizar/frete' && request.method === 'GET') {
+    const cl = await clienteLogada(env, request);
+    if (!cl) return json({ ok: false, erro: 'Entre na sua conta para continuar.' }, 401);
+    const m = await montarPedido(env, lerCookie(request, COOKIE_SACOLA), cl.cliente.cpf, url.searchParams.get('endereco'), null);
+    if (!m.ok) return json({ ok: false, erro: m.erro }, 400);
+    return json({ ok: true, opcoes: m.opcoes, subtotal: m.subtotal });
+  }
+  if (path === '/api/pedido' && request.method === 'POST') {
+    const cl = await clienteLogada(env, request);
+    if (!cl) return json({ ok: false, erro: 'Entre na sua conta para continuar.' }, 401);
+    const sid = lerCookie(request, COOKIE_SACOLA);
+    if (!sid) return json({ ok: false, erro: 'Sua sacola está vazia.' }, 400);
+    const b = await request.json().catch(() => ({}));
+    const r = await criarPedido(env, sid, cl.cliente, b.endereco_id, String(b.servico || ''));
+    return json(r.ok ? { ok: true, numero: r.numero, total: r.total, url: '/pedido/' + r.numero + '/' } : { ok: false, erro: r.erro }, r.ok ? 200 : 400);
+  }
+  // pago / bling / cancelar / ver: so com a chave (hoje manual; depois o aviso da Appmax chama marcarPago)
+  if (path === '/api/admin/pedido' && request.method === 'POST') {
+    if (!chaveOk(request, env)) return json({ ok: false, erro: 'nao autorizado' }, 401);
+    const b = await request.json().catch(() => ({}));
+    const n = String(b.numero || '');
+    let r;
+    if (b.acao === 'pago') r = await marcarPago(env, n, b.pagamento || {});
+    else if (b.acao === 'bling') r = await enviarBling(env, n, b.simular !== false);
+    else if (b.acao === 'cancelar') r = await cancelarPedido(env, n);
+    else { const p = await pedidoPorNumero(env, n); r = p ? { ok: true, pedido: p } : { ok: false, erro: 'pedido não encontrado' }; }
+    return json(r, r.ok ? 200 : 400);
+  }
   if (path === '/api/admin/sync' && request.method === 'POST') {
     if (!chaveOk(request, env)) return json({ ok: false, erro: 'nao autorizado' }, 401);
     try { return json(Object.assign({ ok: true }, await sincronizar(env))); }
@@ -144,7 +175,25 @@ async function rotear(request, env, ctx) {
     if (!cl) return html(env, paginaEntrar(env, null), 200, true, lerCookie(request, COOKIE_CONTA) ? { 'set-cookie': LIMPA_CONTA } : null);
     cl.cpf_mascarado = cpfMascarado(cl.cliente.cpf);
     cl.enderecos = await listarEnderecos(env, cl.cliente.cpf);
+    cl.pedidos_loja = await pedidosDaCliente(env, cl.cliente.cpf, 20);
     return html(env, paginaConta(env, cl), 200, true);
+  }
+  if (path === '/finalizar' || path === '/finalizar/') {
+    const cl = await clienteLogada(env, request);
+    if (!cl) return new Response(null, { status: 302, headers: { location: '/conta/', 'set-cookie': cookie(COOKIE_VOLTAR, 'finalizar', 1 / 24), 'cache-control': 'no-store' } });
+    const sid = lerCookie(request, COOKIE_SACOLA);
+    const s = await resumo(env, sid, env.FRETE_GRATIS_ACIMA);
+    if (!s.qtd_total) return new Response(null, { status: 302, headers: { location: '/carrinho/', 'cache-control': 'no-store' } });
+    if (sid) await vincularCpf(env, sid, cl.cliente.cpf);
+    return html(env, paginaFinalizar(env, s, await listarEnderecos(env, cl.cliente.cpf), cl), 200, true);
+  }
+  const mPed = path.match(/^\/pedido\/(LV\d{6,})\/?$/i);
+  if (mPed) {
+    const cl = await clienteLogada(env, request);
+    const p = cl ? await pedidoPorNumero(env, mPed[1]) : null;
+    if (!cl) return html(env, paginaEntrar(env, 'Entre com o seu CPF para ver o pedido.'), 200, true);
+    if (!p || p.cpf !== cl.cliente.cpf) return html(env, pagina404(env), 404, true);
+    return html(env, paginaPedido(env, p), 200, true);
   }
   if (path === '/conta/entrar' || path === '/conta/entrar/') {
     const tk = (url.searchParams.get('token') || '').replace(/[^a-f0-9]/g, '');
@@ -152,7 +201,11 @@ async function rotear(request, env, ctx) {
     if (!r.ok || !r.device) return html(env, paginaEntrar(env, (r.error || 'Link inválido.') + ' Digite seu CPF para receber outro.'), 400, true);
     const d = await painelPost(env, '/api/loja/conta/dados', { device: r.device });
     if (d.ok && d.cliente) await vincularCpf(env, lerCookie(request, COOKIE_SACOLA), d.cliente.cpf);
-    return new Response(null, { status: 302, headers: { location: '/conta/', 'set-cookie': cookie(COOKIE_CONTA, r.device, 180), 'cache-control': 'no-store' } });
+    const voltar = lerCookie(request, COOKIE_VOLTAR) === 'finalizar';
+    const hd = new Headers({ location: voltar ? '/finalizar/' : '/conta/', 'cache-control': 'no-store' });
+    hd.append('set-cookie', cookie(COOKIE_CONTA, r.device, 180));
+    if (voltar) hd.append('set-cookie', COOKIE_VOLTAR + '=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
+    return new Response(null, { status: 302, headers: hd });
   }
   if (!path.endsWith('/')) return Response.redirect(url.origin + path + '/' + url.search, 301);
   const partes = path.split('/').filter(Boolean);

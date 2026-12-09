@@ -59,7 +59,7 @@ export async function resumo(env, id, limiteGratis) {
     const qtd = Math.max(1, Math.min(b.qtd, Math.max(1, maxQtd)));
     const img = (v.imagem_id && p.imagens.find((i) => i.id === v.imagem_id)) || p.imagens[0];
     itens.push({
-      produto_id: p.id, variante_id: v.id, handle: p.handle, nome: p.nome,
+      produto_id: p.id, variante_id: v.id, sku: v.sku || '', handle: p.handle, nome: p.nome,
       variante: v.valores.filter((x) => x && x.toLowerCase() !== 'nenhum').join(' · '),
       imagem: img ? img.src : null, preco: v.preco, preco_de: v.preco_de, qtd,
       disponivel: !!v.disponivel, crossdocking: v.crossdocking, peso_g: v.peso_g,

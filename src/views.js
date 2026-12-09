@@ -3,6 +3,7 @@
 // Regra de marca: NUNCA verde (nem no botao de WhatsApp).
 import { esc, brl, parcelas } from './util.js';
 import { BANNERS } from './banners.js';
+import { STATUS_PEDIDO } from './pedidos.js';
 
 export const MENU = [
   { nome: 'Blusas', h: 'blusas', subs: [['regatas', 'regatas'], ['manga curta', 'manga-curta'], ['manga longa', 'manga-longa2'], ['tricot', 'tricot2']] },
@@ -55,7 +56,7 @@ ${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}
 ${o.canonical ? '<link rel="canonical" href="' + esc(o.canonical) + '">' : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/loja.css?v=3">
+<link rel="stylesheet" href="/static/loja.css?v=4">
 <link rel="icon" href="/static/logo.webp">
 ${o.head || ''}
 </head><body>
@@ -83,7 +84,7 @@ ${menuDrawer()}
 </footer>
 <p class="copyright">Nicole Riccio Vaz Ltda · CNPJ 22.766.280/0001-86</p>
 <a class="whats" href="https://wa.me/${WHATS}" aria-label="WhatsApp">${ICONE.whats}</a>
-<script src="/static/loja.js?v=4" defer></script>
+<script src="/static/loja.js?v=5" defer></script>
 </body></html>`;
 }
 
@@ -216,8 +217,8 @@ export function paginaSacola(env, r, cliente) {
       '<aside class="sc-resumo">' + barra +
       '<div class="sc-linha"><span>Subtotal</span><b>' + brl(r.subtotal) + '</b></div>' +
       '<form class="frete" id="frete-sacola"><label for="cep">Calcular frete e prazo</label><div class="frete-linha"><input id="cep" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9"><button class="btn-sec">Calcular</button></div><div id="frete-res" aria-live="polite"></div></form>' +
-      '<button class="btn" disabled title="Pagamento em construção">Finalizar compra — em breve</button>' +
-      '<p class="teste-obs">O pagamento (Appmax) ainda está sendo ligado. Para comprar agora, use <a href="https://www.leticiavazstore.com.br/">a loja atual</a>.</p>' +
+      (r.qtd_total ? '<a class="btn" href="/finalizar/">Finalizar compra</a>' : '<button class="btn" disabled>Finalizar compra</button>') +
+      (env.LOJA_NOINDEX === '1' ? '<p class="teste-obs">Loja em teste: o pagamento (Appmax) ainda está sendo ligado e nada é cobrado. Para comprar agora, use <a href="https://www.leticiavazstore.com.br/">a loja atual</a>.</p>' : '') +
       (cliente ? '' : '<p class="sc-entrar"><a href="/conta/">Entre com seu CPF</a> para acompanhar seus pedidos e pontos do LV Club.</p>') +
       '<a class="sc-continuar" href="/">Continuar comprando</a></aside></div>';
   return layout(env, { titulo: 'Sacola', corpo, sacola: true });
@@ -251,6 +252,9 @@ export function paginaConta(env, c) {
     '<div class="cc"><span>Seus dados</span><div>' + esc(cl.nome || '') + '</div><div>CPF ' + esc(c.cpf_mascarado || '') + '</div><div>' + esc(cl.email || '') + '</div><div>' + esc(cl.celular || '') + '</div></div></div>' +
     '<h2>Meus endereços</h2><div id="lista-end">' + listaEnderecos(c.enderecos || []) + '</div>' +
     '<button class="btn-sec" id="btn-novo-end" type="button">+ Adicionar endereço</button>' + formEndereco(cl.nome) +
+    (c.pedidos_loja && c.pedidos_loja.length ? '<h2>Pedidos nesta loja</h2>' + c.pedidos_loja.map((p) => '<a class="ped ped-link" href="/pedido/' + esc(p.numero) + '/"><div><b>' + esc(p.numero) + '</b> · ' +
+      esc(String(p.criado_em || '').slice(0, 10).split('-').reverse().join('/')) + ' · ' + esc(STATUS_PEDIDO[p.status] || p.status) +
+      '<div class="ped-itens">' + p.itens.map((i) => esc(i.qtd + 'x ' + i.nome)).join(', ') + '</div></div><b>' + brl(p.total) + '</b></a>').join('') : '') +
     '<h2>Meus pedidos</h2>' + (peds || '<p>Nenhum pedido encontrado com o seu e-mail ainda.</p>') +
     '<button class="btn-sec sair" id="btn-sair">Sair desta conta</button></div>';
   return layout(env, { titulo: 'Minha conta', corpo });
@@ -279,4 +283,60 @@ function formEndereco(nome) {
     '<label class="chk"><input type="checkbox" id="e-principal"> Usar como endereço principal</label>' +
     '<div class="duas"><button class="btn">Salvar endereço</button><button type="button" class="btn-sec" id="e-cancelar">Cancelar</button></div>' +
     '<div id="end-res" aria-live="polite"></div></form>';
+}
+
+// ---------- Finalizar compra ----------
+function linhaItem(i) {
+  return '<div class="fz-item">' + (i.imagem ? '<img src="' + esc(img(i.imagem, 240)) + '" alt="" width="56" height="84">' : '<span class="sc-semfoto"></span>') +
+    '<div><div class="sc-nome">' + esc(i.nome) + '</div>' + (i.variante ? '<div class="sc-var">' + esc(i.variante) + '</div>' : '') +
+    '<div class="sc-var">' + i.qtd + ' × ' + brl(i.valor) + '</div></div><b>' + brl(i.subtotal) + '</b></div>';
+}
+
+function enderecoTexto(e) {
+  return esc(e.rua + ', ' + e.numero + (e.complemento ? ' - ' + e.complemento : '')) + '<br>' +
+    esc(e.bairro + ' · ' + e.cidade + '/' + e.uf) + ' · CEP ' + esc(String(e.cep).slice(0, 5) + '-' + String(e.cep).slice(5));
+}
+
+// s = resumo da sacola; ends = enderecos salvos; cl = cliente logada
+export function paginaFinalizar(env, s, ends, cl) {
+  const disp = s.itens.filter((i) => i.disponivel);
+  const problema = disp.length !== s.itens.length;
+  const principal = ends.find((e) => e.principal) || ends[0];
+  const lista = ends.map((e) => '<label class="fz-end"><input type="radio" name="fz-end" value="' + e.id + '"' + (principal && e.id === principal.id ? ' checked' : '') + '>' +
+    '<span><b>' + esc(e.destinatario) + '</b><br>' + enderecoTexto(e) + '</span></label>').join('');
+  const corpo = '<div class="pg-sacola pg-finalizar"><div class="sc-lista"><h1>Finalizar compra</h1>' +
+    '<p class="sc-ola">Comprando como <b>' + esc(cl.cliente.nome || '') + '</b> · ' + esc(cl.cliente.email || '') + '</p>' +
+    (problema ? '<p class="fr-erro">Tem item esgotado ou fora da loja na sua sacola. <a href="/carrinho/">Volte à sacola</a> e remova para continuar.</p>' : '') +
+    '<h2 class="fz-tit">1. Endereço de entrega</h2>' +
+    (lista ? '<div id="fz-ends">' + lista + '</div>' : '<p class="end-vazio">Você ainda não tem endereço salvo. Adicione abaixo.</p>') +
+    '<div id="lista-end" hidden></div>' +
+    '<button class="btn-sec" id="btn-novo-end" type="button">+ Novo endereço</button>' + formEndereco(cl.cliente.nome) +
+    '<h2 class="fz-tit">2. Forma de entrega</h2><div id="fz-frete" aria-live="polite">' + (lista ? '<p class="fr-nota">Calculando o frete…</p>' : '<p class="fr-nota">Escolha um endereço para ver as opções.</p>') + '</div>' +
+    '</div><aside class="sc-resumo" id="fz-resumo" data-subtotal="' + s.subtotal + '"><h2 class="fz-tit">Resumo</h2>' + disp.map((i) => linhaItem(Object.assign({}, i, { valor: i.preco }))).join('') +
+    '<div class="sc-linha"><span>Subtotal</span><b>' + brl(s.subtotal) + '</b></div>' +
+    '<div class="sc-linha"><span>Frete</span><b id="fz-frete-valor">—</b></div>' +
+    '<div class="sc-linha fz-total"><span>Total</span><b id="fz-total">' + brl(s.subtotal) + '</b></div>' +
+    '<button class="btn" id="fz-ir" type="button" disabled>Continuar para o pagamento</button><div id="fz-res" aria-live="polite"></div>' +
+    (env.LOJA_NOINDEX === '1' ? '<p class="teste-obs">Loja em teste: o pedido fica registrado, mas nada é cobrado nem enviado enquanto o pagamento (Appmax) não estiver ligado.</p>' : '') +
+    '<a class="sc-continuar" href="/carrinho/">Voltar para a sacola</a></aside></div>';
+  return layout(env, { titulo: 'Finalizar compra', corpo, sacola: true });
+}
+
+export function paginaPedido(env, p) {
+  const e = p.endereco, f = p.frete;
+  const aguardando = p.status === 'aguardando_pagamento';
+  const corpo = '<div class="conta-box conta-larga pg-pedido"><h1>Pedido ' + esc(p.numero) + '</h1>' +
+    '<p class="ped-status ped-' + esc(p.status) + '">' + esc(STATUS_PEDIDO[p.status] || p.status) + '</p>' +
+    (aguardando ? '<div class="fz-aviso"><b>Pagamento</b><p>' + (env.LOJA_NOINDEX === '1'
+      ? 'A loja está em teste e o pagamento (Pix e cartão pela Appmax) ainda está sendo ligado. Este pedido ficou registrado, mas não é cobrado nem enviado. Para comprar agora, use <a href="https://www.leticiavazstore.com.br/">a loja atual</a>.'
+      : 'Estamos preparando o pagamento deste pedido.') + '</p></div>' : '') +
+    (p.status === 'pago' ? '<div class="fz-aviso"><b>Pagamento confirmado!</b><p>Seu pedido entrou em produção/separação. Você recebe o código de rastreio no WhatsApp e no e-mail.</p></div>' : '') +
+    '<h2>Itens</h2>' + p.itens.map(linhaItem).join('') +
+    '<div class="sc-linha"><span>Subtotal</span><b>' + brl(p.subtotal) + '</b></div>' +
+    '<div class="sc-linha"><span>Frete (' + esc(f.servico) + ')</span><b>' + (p.frete_valor ? brl(p.frete_valor) : 'Grátis') + '</b></div>' +
+    '<div class="sc-linha fz-total"><span>Total</span><b>' + brl(p.total) + '</b></div>' +
+    '<h2>Entrega</h2><p><b>' + esc(e.destinatario) + '</b><br>' + enderecoTexto(e) + '</p>' +
+    '<p>Correios ' + esc(f.servico) + ' · chega até <b>' + esc(f.chega_ate_texto || '') + '</b> (' + Number(f.dias_uteis || 0) + ' dias úteis' + (f.dias_producao ? ', com ' + f.dias_producao + ' de produção' : '') + ')</p>' +
+    '<p><a href="/conta/">Ver minha conta</a> · <a href="/">Continuar comprando</a></p></div>';
+  return layout(env, { titulo: 'Pedido ' + p.numero, corpo });
 }
