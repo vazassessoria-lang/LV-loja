@@ -31,3 +31,8 @@ DASHBOARD_URL = "https://lv-dashboard.vazassessoria.workers.dev"
 # Enquanto a loja roda em paralelo a Nuvemshop: escondida do Google (noindex + robots).
 LOJA_NOINDEX = "1"
 FRETE_GRATIS_ACIMA = "599"
+
+# Fotos no nosso armazenamento (R2), ativado em 09/12/2026. Servidas em /fotos/<caminho>.
+[[r2_buckets]]
+binding = "FOTOS"
+bucket_name = "lv-loja-fotos"

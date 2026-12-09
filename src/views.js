@@ -4,7 +4,8 @@
 import { esc, brl, parcelas } from './util.js';
 import { BANNERS } from './banners.js';
 import { STATUS_PEDIDO } from './pedidos.js';
-import { DOMINIO, ldScript, ldHome, ldProduto, migalhas, textoDe, metaOg } from './seo.js';
+import { DOMINIO, ldScript, ldHome, ldProduto, migalhas, textoDe, metaOg, fotoAbs } from './seo.js';
+import { foto, fotosNoHtml } from './fotos.js';
 
 export const MENU = [
   { nome: 'Blusas', h: 'blusas', subs: [['regatas', 'regatas'], ['manga curta', 'manga-curta'], ['manga longa', 'manga-longa2'], ['tricot', 'tricot2']] },
@@ -91,8 +92,9 @@ ${menuDrawer()}
 
 function img(src, larg) {
   // Nuvemshop gera tamanhos 240/320/480/640 (-L-0) e o grande -1024-1024 (o -1024-0 NAO existe: 403)
-  if (larg >= 1024) return String(src || '');
-  return String(src || '').replace(/-1024-1024\.(webp|png|jpg|jpeg)$/i, '-' + larg + '-0.$1');
+  // foto() -> /fotos/... (nosso R2, com copia automatica da Nuvemshop se faltar)
+  if (larg >= 1024) return foto(src);
+  return foto(String(src || '').replace(/-1024-1024\.(webp|png|jpg|jpeg)$/i, '-' + larg + '-0.$1'));
 }
 
 export function precoHtml(p) {
@@ -121,8 +123,8 @@ export function home(env, novidades, blocos) {
   const tiles = blocos.map((b) => '<a class="tile" href="/' + b.h + '/">' +
     (b.foto ? '<img loading="lazy" src="' + esc(img(b.foto, 640)) + '" alt="' + esc(b.nome) + '">' : '') +
     '<span><b>' + esc(b.nome) + '</b><u>Shop now</u></span></a>').join('');
-  const slides = BANNERS.map((b, n) => '<picture class="slide"><source media="(max-width: 767px)" srcset="' + esc(b.mobile) + '">' +
-    '<img src="' + esc(b.desktop) + '" alt="Leticia Vaz Store - destaque ' + (n + 1) + '" width="1920" height="660"' + (n ? ' loading="lazy"' : ' fetchpriority="high"') + '></picture>').join('');
+  const slides = BANNERS.map((b, n) => '<picture class="slide"><source media="(max-width: 767px)" srcset="' + esc(foto(b.mobile)) + '">' +
+    '<img src="' + esc(foto(b.desktop)) + '" alt="Leticia Vaz Store - destaque ' + (n + 1) + '" width="1920" height="660"' + (n ? ' loading="lazy"' : ' fetchpriority="high"') + '></picture>').join('');
   const dots = BANNERS.map((b, n) => '<button class="dot-b' + (n ? '' : ' on') + '" data-slide="' + n + '" aria-label="Banner ' + (n + 1) + '"></button>').join('');
   const corpo = '<section class="carrossel" aria-label="Destaques"><div class="slides" id="slides">' + slides + '</div>' +
     '<button class="seta seta-e" data-mover="-1" aria-label="Anterior">‹</button><button class="seta seta-d" data-mover="1" aria-label="Próximo">›</button>' +
@@ -133,7 +135,7 @@ export function home(env, novidades, blocos) {
     '<section class="tiles">' + tiles + '</section>';
   const descricao = 'Moda feminina premium: vestidos, blusas, calças, bodies e muito mais. Frete grátis acima de R$599. Compre online com parcelas e primeira compra com 10% OFF.';
   return layout(env, { corpo, descricao, canonical: DOMINIO + '/',
-    head: metaOg({ titulo: 'Leticia Vaz Store | Moda Feminina', descricao, url: DOMINIO + '/', imagem: BANNERS[0] && BANNERS[0].desktop }) + ldHome().map(ldScript).join('') });
+    head: metaOg({ titulo: 'Leticia Vaz Store | Moda Feminina', descricao, url: DOMINIO + '/', imagem: BANNERS[0] && fotoAbs(env, BANNERS[0].desktop) }) + ldHome().map(ldScript).join('') });
 }
 
 // Titulo/descricao: os de SEO configurados na Nuvemshop; sem eles, o mesmo padrao automatico da Nuvemshop.
@@ -155,7 +157,7 @@ export function paginaCategoria(env, titulo, produtos, caminho, sub, cat, migalh
   const seo = seoCategoria(titulo, cat, produtos);
   const url = DOMINIO + caminho;
   return layout(env, { tituloCompleto: seo.titulo, descricao: seo.descricao, corpo, canonical: url,
-    head: metaOg({ titulo: seo.titulo, descricao: seo.descricao, url, imagem: produtos[0] && produtos[0].imagens[0] && produtos[0].imagens[0].src }) +
+    head: metaOg({ titulo: seo.titulo, descricao: seo.descricao, url, imagem: produtos[0] && produtos[0].imagens[0] && fotoAbs(env, produtos[0].imagens[0].src) }) +
       ldScript(migalhas([['Início', '/']].concat(mig))) });
 }
 
@@ -163,7 +165,7 @@ export function paginaCategoria(env, titulo, produtos, caminho, sub, cat, migalh
 export function paginaInstitucional(env, pg) {
   const url = DOMINIO + '/' + pg.handle + '/';
   const corpo = '<div class="cab-cat cab-inst"><nav class="migalha"><a href="/">Início</a> / ' + esc(pg.titulo) + '</nav><h1>' + esc(pg.titulo) + '</h1></div>' +
-    '<article class="institucional">' + pg.conteudo + '</article>';
+    '<article class="institucional">' + fotosNoHtml(pg.conteudo) + '</article>';
   const descricao = pg.descricao || textoDe(pg.conteudo, 155);
   return layout(env, { titulo: pg.titulo, descricao, corpo, canonical: url, noindex: !!pg.noindex,
     head: metaOg({ titulo: pg.titulo + ' | Leticia Vaz Store', descricao, url }) + ldScript(migalhas([['Início', '/'], [pg.titulo, '/' + pg.handle + '/']])) });
@@ -201,7 +203,7 @@ export function paginaProduto(env, p) {
   const prontaAlguma = p.variantes.some((v) => v.disponivel && v.crossdocking === 0);
   const prazoInfo = prontaAlguma ? 'Pronta entrega nas variações marcadas; as demais são produzidas sob encomenda em 2 dias úteis.' : 'Peça produzida sob encomenda: 2 dias úteis de produção + prazo dos Correios.';
   const textoDesc = textoDe(p.descricao, 0);
-  const ld = ldProduto(p, textoDesc);
+  const ld = ldProduto(p, textoDesc, env);
   const corpo = `<div class="produto" data-produto="${esc(p.id)}">
   <div class="galeria">${fotos}</div>
   <div class="info">
@@ -220,7 +222,7 @@ export function paginaProduto(env, p) {
       <a class="nao-sei" href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a>
       <div id="frete-res" aria-live="polite"></div>
     </form>
-    <div class="descricao">${p.descricao || ''}</div>
+    <div class="descricao">${fotosNoHtml(p.descricao || '')}</div>
   </div>
 </div>
 ${ldScript(ld)}${ldScript(migalhas([['Início', '/'], [p.nome, '/produtos/' + p.handle + '/']]))}`;
@@ -229,7 +231,7 @@ ${ldScript(ld)}${ldScript(migalhas([['Início', '/'], [p.nome, '/produtos/' + p.
   const tituloCompleto = p.seo_titulo || (p.nome + ' | Leticia Vaz Store');
   return layout(env, {
     tituloCompleto, descricao, corpo, canonical: url,
-    head: metaOg({ tipo: 'product', titulo: tituloCompleto, descricao, url, imagem: p.imagens[0] && p.imagens[0].src, preco: p.preco }),
+    head: metaOg({ tipo: 'product', titulo: tituloCompleto, descricao, url, imagem: p.imagens[0] && fotoAbs(env, p.imagens[0].src), preco: p.preco }),
   });
 }
 
