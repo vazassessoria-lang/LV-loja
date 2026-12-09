@@ -18,7 +18,7 @@ const FOTOS = {
 const env = { DB: d1Falso(), FOTOS, DASHBOARD_URL: 'https://painel', LOJA_NOINDEX: '1', FRETE_GRATIS_ACIMA: '599' };
 await garantirSchema(env);
 const n = normalizarProduto({ id: 9, handle: { pt: 'blusa-x' }, name: { pt: 'Blusa X' }, attributes: [], categories: [],
-  images: [{ id: 1, src: '//acdn-us.mitiendanube.com/stores/002/556/611/products/blusa-a-1024-1024.webp', position: 1 }, { id: 2, src: CDN + 'products/blusa-b-1024-1024.webp', position: 2 }],
+  images: [{ id: 1, src: '//acdn-us.mitiendanube.com/stores/002/556/611/products/blusa-a-1024-1024.jpg', position: 1 }, { id: 2, src: CDN + 'products/blusa-b-1024-1024.webp', position: 2 }],
   variants: [{ id: 1, sku: 'BX', price: '100', stock_management: false, values: [] }] });
 env.DB._db.prepare(`INSERT INTO produtos (id, handle, nome, preco, imagens, categorias, variantes, atributos, disponivel, crossdocking, ativo, criado_em)
   VALUES (9,'blusa-x','Blusa X',100,?, '[]', ?, '[]', 1, 0, 1, '2026-12-01')`).run(JSON.stringify(n.imagens), JSON.stringify(n.variantes));
@@ -27,6 +27,8 @@ let buscas = [];
 globalThis.fetch = async (u) => {
   u = String(u); buscas.push(u);
   if (u.includes('sumiu')) return new Response('x', { status: 404 });
+  if (u.endsWith('so-jpg-1024-1024.webp')) return new Response('x', { status: 404 });
+  if (u.endsWith('so-jpg-1024-1024.jpg')) return new Response(new Uint8Array([9]), { headers: { 'content-type': 'image/jpeg' } });
   if (u.startsWith(CDN)) return new Response(new Uint8Array([1, 2, 3, 4]), { headers: { 'content-type': 'image/webp' } });
   throw new Error('fetch inesperado ' + u);
 };
@@ -38,6 +40,9 @@ const req = async (p, opt) => {
 
 // enderecos
 assert.equal(foto(CDN + 'products/a-480-0.webp'), '/fotos/products/a-480-0.webp');
+assert.equal(foto(CDN + 'products/a-1024-1024.png'), '/fotos/products/a-1024-1024.webp', 'png de produto vira webp');
+assert.equal(foto(CDN + 'products/a-240-0.jpg'), '/fotos/products/a-240-0.webp', 'jpg de produto vira webp');
+assert.equal(foto(CDN + 'rte/a.png'), '/fotos/rte/a.png', 'imagem de pagina fica como esta');
 assert.equal(foto('//d2r9epyceweg5n.cloudfront.net/stores/002/556/611/rte/52.png'), '/fotos/rte/52.png');
 assert.equal(foto('https://outro.site/x.png'), 'https://outro.site/x.png', 'foto de fora fica como esta');
 assert.equal(chaveDe('https://acdn-us.mitiendanube.com/stores/009/999/999/x.png'), null, 'so a nossa loja');
@@ -56,6 +61,7 @@ assert.equal(buscas.at(-1), CDN + 'products/blusa-a-480-0.webp'); assert.ok(r2.h
 const nb = buscas.length;
 r = await req('/fotos/products/blusa-a-480-0.webp'); assert.equal(r.status, 200); assert.equal(r.headers.get('x-foto'), null); assert.equal(buscas.length, nb, 'segunda vez vem do R2');
 r = await req('/fotos/products/sumiu.webp'); assert.equal(r.status, 404);
+r = await req('/fotos/products/so-jpg-1024-1024.webp'); assert.equal(r.status, 200, 'sem webp: usa o jpg'); assert.equal(r.headers.get('content-type'), 'image/jpeg');
 r = await req('/fotos/rte/indique%20e%20ganhe%20oficial(1).png'); assert.equal(r.status, 200, 'nome com espaco e parenteses');
 assert.equal(buscas.at(-1), CDN + 'rte/indique%20e%20ganhe%20oficial(1).png'); assert.ok(r2.has('rte/indique e ganhe oficial(1).png'));
 r = await req('/fotos/a%2F..%2Fsegredo'); assert.equal(r.status, 404, 'nao sai da pasta');
