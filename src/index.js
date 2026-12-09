@@ -2,6 +2,7 @@
 // Rotas iguais as da loja atual (/produtos/{handle}/, /{categoria}/, /{categoria}/{sub}/) pra virada sem perder Google.
 import { garantirSchema, sincronizar, produtoPorHandle, produtoPorId, categoriaPorHandle, categoriaPorCaminho, listarProdutos } from './catalogo.js';
 import { robotsTxt, sitemapXml } from './seo.js';
+import { servirFoto, copiarLote } from './fotos.js';
 import { importarPaginas, paginaPorHandle, REDIRECIONAR_TEMP } from './paginas.js';
 import { cotarFrete } from './frete.js';
 import { MENU, home, paginaCategoria, paginaProduto, paginaBusca, pagina404, paginaSacola, paginaEntrar, paginaConta, paginaFinalizar, paginaPedido, paginaInstitucional, paginaContato } from './views.js';
@@ -11,7 +12,7 @@ import { COOKIE_CONTA, cpfValido, cpfMascarado, clienteLogada } from './conta.js
 import { painelPost } from './catalogo.js';
 import { listar as listarEnderecos, salvar as salvarEndereco, remover as removerEndereco, tornarPrincipal } from './enderecos.js';
 
-const VERSAO = '0.5.0';
+const VERSAO = '0.6.0';
 const COOKIE_VOLTAR = 'lv_voltar';
 
 function html(env, corpo, status, privada, extra) {
@@ -43,6 +44,9 @@ async function rotear(request, env, ctx) {
   if (/^\/(br\/)?(comprar|cart|checkout|comprar-express|completar-compra-express)(\/|$)/.test(path)) return Response.redirect(url.origin + '/carrinho/', 301);
   const mPag = path.match(/^(\/.+?)\/page\/\d+\/?$/);
   if (mPag) return Response.redirect(url.origin + mPag[1] + '/', 301);
+  if (path.indexOf('/fotos/') === 0 && (request.method === 'GET' || request.method === 'HEAD')) {
+    return servirFoto(env, ctx, decodeURIComponent(path.slice(7)));
+  }
   if (path === '/health') {
     let sync = null;
     try { const r = await env.DB.prepare("SELECT valor FROM loja_config WHERE chave='ultima_sync'").first(); sync = r ? JSON.parse(r.valor) : null; } catch (_) {}
@@ -155,6 +159,12 @@ async function rotear(request, env, ctx) {
     else if (b.acao === 'cancelar') r = await cancelarPedido(env, n);
     else { const p = await pedidoPorNumero(env, n); r = p ? { ok: true, pedido: p } : { ok: false, erro: 'pedido não encontrado' }; }
     return json(r, r.ok ? 200 : 400);
+  }
+  if (path === '/api/admin/fotos/copiar' && request.method === 'POST') {
+    if (!chaveOk(request, env)) return json({ ok: false, erro: 'nao autorizado' }, 401);
+    if (!env.FOTOS) return json({ ok: false, erro: 'R2 nao ligado (binding FOTOS)' }, 500);
+    const b = await request.json().catch(() => ({}));
+    return json(Object.assign({ ok: true }, await copiarLote(env, b.inicio, b.max)));
   }
   if (path === '/api/admin/paginas/importar' && request.method === 'POST') {
     if (!chaveOk(request, env)) return json({ ok: false, erro: 'nao autorizado' }, 401);

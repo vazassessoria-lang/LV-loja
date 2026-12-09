@@ -59,6 +59,15 @@ Sincronizar na hora: `POST /api/admin/sync` com `X-Scheduler-Key`.
   `/{categoria}/page/N/` -> `/{categoria}/`.
 - Fotos das paginas e produtos ainda no CDN da Nuvemshop: copiar pro R2 antes de cancelar a Nuvemshop.
 
-## Status (09/12/2026, v0.5)
-Pronto: vitrine, frete e prazo, sacola, conta por CPF, endereços, finalizar compra, pedido -> Bling, SEO.
-Falta: pagamento (Appmax), pontos LV Club dos pedidos daqui, página do LV Club, trocas (TroqueCommerce), fotos no R2.
+## Fotos no R2 (v0.6, 09/12/2026)
+- Bucket `lv-loja-fotos` (binding `FOTOS`). Toda foto da loja sai por `/fotos/<caminho>` (mesmo caminho da
+  Nuvemshop: `products/...`, `themes/...`, `rte/...`), com cache de 1 ano.
+- Foto que ainda nao esta no R2 e' buscada na Nuvemshop na hora, guardada e entregue (nada quebra).
+- Copia em massa: `POST /api/admin/fotos/copiar` `{"inicio":0,"max":40}` (X-Scheduler-Key); repetir com o
+  `proximo` devolvido ate `terminou:true`. Rodar de novo antes de cancelar a Nuvemshop (copia so o que falta).
+- Google/compartilhamento (schema, og:image, sitemap) usam a foto original enquanto `LOJA_NOINDEX="1"` e a
+  nossa (`https://www.leticiavazstore.com.br/fotos/...`) depois da virada.
+
+## Status (09/12/2026, v0.6)
+Pronto: vitrine, frete e prazo, sacola, conta por CPF, endereços, finalizar compra, pedido -> Bling, SEO, fotos no R2.
+Falta: pagamento (Appmax), pontos LV Club dos pedidos daqui, página do LV Club, trocas (TroqueCommerce).

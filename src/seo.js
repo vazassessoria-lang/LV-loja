@@ -3,6 +3,16 @@
 // pra virada do dominio nao trocar nenhum endereco que o Google ja conhece.
 import { esc } from './util.js';
 import { listarPaginas } from './paginas.js';
+import { foto } from './fotos.js';
+
+// Foto em endereco completo (Google, compartilhamento). Enquanto a loja esta em teste o dominio final ainda e'
+// a Nuvemshop, entao usa a foto original; depois da virada, a nossa (/fotos/ no R2).
+export function fotoAbs(env, src) {
+  if (!src) return src;
+  if (env && env.LOJA_NOINDEX === '1') return String(src).replace(/^\/\//, 'https://');
+  const f = foto(src);
+  return f.charAt(0) === '/' ? DOMINIO + f : f;
+}
 
 export const DOMINIO = 'https://www.leticiavazstore.com.br';
 const ORG = { '@type': 'Organization', name: 'Leticia Vaz Store', url: DOMINIO + '/', logo: DOMINIO + '/static/logo.webp',
@@ -45,7 +55,7 @@ export async function sitemapXml(env) {
     let img = null; try { img = (JSON.parse(p.imagens || '[]')[0] || {}).src; } catch (_) {}
     const lm = dataW3c(p.atualizado_em);
     url('/produtos/' + p.handle + '/', (lm ? '<lastmod>' + lm + '</lastmod>' : '') +
-      (img ? '<image:image><image:loc>' + xml(img) + '</image:loc><image:title>' + xml(p.nome || '') + '</image:title></image:image>' : ''));
+      (img ? '<image:image><image:loc>' + xml(fotoAbs(env, img)) + '</image:loc><image:title>' + xml(p.nome || '') + '</image:title></image:image>' : ''));
   }
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' + linhas.join('\n') + '\n</urlset>\n';
 }
@@ -75,7 +85,7 @@ export function gtinValido(g) {
 }
 
 // Produto com uma oferta por variacao (preco, estoque, SKU, GTIN) — formato que o Google usa no Shopping gratis.
-export function ldProduto(p, descricaoTexto) {
+export function ldProduto(p, descricaoTexto, env) {
   const url = DOMINIO + '/produtos/' + p.handle + '/';
   const ofertas = p.variantes.map((v) => {
     const o = { '@type': 'Offer', url: url + '?variant=' + v.id, priceCurrency: 'BRL', price: Number(v.preco).toFixed(2),
@@ -86,7 +96,7 @@ export function ldProduto(p, descricaoTexto) {
     return o;
   });
   const ld = { '@context': 'https://schema.org', '@type': 'Product', name: p.nome, url,
-    image: p.imagens.slice(0, 6).map((i) => i.src), brand: { '@type': 'Brand', name: 'Leticia Vaz Store' },
+    image: p.imagens.slice(0, 6).map((i) => fotoAbs(env, i.src)), brand: { '@type': 'Brand', name: 'Leticia Vaz Store' },
     sku: (p.variantes[0] && p.variantes[0].sku) || String(p.id), productID: String(p.id),
     offers: ofertas.length ? ofertas : { '@type': 'Offer', url, priceCurrency: 'BRL', price: Number(p.preco).toFixed(2), availability: p.disponivel ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' } };
   if (descricaoTexto) ld.description = descricaoTexto.slice(0, 5000);
