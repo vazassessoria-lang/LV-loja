@@ -12,7 +12,7 @@ import { COOKIE_CONTA, cpfValido, cpfMascarado, clienteLogada } from './conta.js
 import { painelPost } from './catalogo.js';
 import { listar as listarEnderecos, salvar as salvarEndereco, remover as removerEndereco, tornarPrincipal } from './enderecos.js';
 
-const VERSAO = '0.6.1';
+const VERSAO = '0.6.2';
 const COOKIE_VOLTAR = 'lv_voltar';
 
 function html(env, corpo, status, privada, extra) {
