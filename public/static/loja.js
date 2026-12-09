@@ -216,3 +216,44 @@
       .catch(function () { bt.disabled = false; res.innerHTML = '<p class="fr-erro">Sem conexão. Tente de novo.</p>'; });
   });
 })();
+// Finalizar compra: frete pelo endereco escolhido e criacao do pedido (09/12/2026)
+(function () {
+  var box = document.getElementById('fz-frete'); if (!box) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var brl = function (v) { return 'R$' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var subtotal = Number($('fz-resumo').getAttribute('data-subtotal')) || 0;
+  var ir = $('fz-ir'), res = $('fz-res'), escolha = null, ops = [];
+  var endSel = function () { var r = document.querySelector('input[name="fz-end"]:checked'); return r ? r.value : null; };
+  var mostrarTotal = function (o) {
+    $('fz-frete-valor').textContent = o ? (o.preco ? brl(o.preco) : 'Grátis') : '—';
+    $('fz-total').textContent = brl(subtotal + (o ? o.preco : 0)); ir.disabled = !o;
+  };
+  var carregar = function () {
+    var id = endSel(); if (!id) return;
+    escolha = null; mostrarTotal(null); res.innerHTML = ''; box.innerHTML = '<p class="fr-nota">Calculando o frete…</p>';
+    fetch('/api/finalizar/frete?endereco=' + encodeURIComponent(id), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) { box.innerHTML = '<p class="fr-erro">' + esc(j.erro) + '</p>'; return; }
+      ops = j.opcoes;
+      box.innerHTML = ops.map(function (o, k) {
+        return '<label class="fz-op"><input type="radio" name="fz-op" value="' + k + '"' + (k === 0 ? ' checked' : '') + '><span><b>' + esc(o.servico) + '</b> · chega até ' + esc(o.chega_ate_texto) +
+          '<small>' + o.dias_uteis_total + ' dias úteis' + (o.dias_producao ? ' (inclui ' + o.dias_producao + ' de produção)' : '') + '</small></span><b>' + (o.preco ? brl(o.preco) : 'Grátis') + '</b></label>';
+      }).join('');
+      escolha = ops[0]; mostrarTotal(escolha);
+    }).catch(function () { box.innerHTML = '<p class="fr-erro">Sem conexão. <button type="button" class="btn-link" id="fz-tentar">Tentar de novo</button></p>'; });
+  };
+  box.addEventListener('change', function (e) { if (e.target.name === 'fz-op') { escolha = ops[Number(e.target.value)]; mostrarTotal(escolha); } });
+  box.addEventListener('click', function (e) { if (e.target.id === 'fz-tentar') carregar(); });
+  var ends = $('fz-ends');
+  if (ends) { ends.addEventListener('change', carregar); carregar(); }
+  else if ($('btn-novo-end')) $('btn-novo-end').click();
+  ir.addEventListener('click', function () {
+    if (!escolha) return;
+    ir.disabled = true; res.innerHTML = '<p class="fr-nota">Registrando o pedido…</p>';
+    fetch('/api/pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ endereco_id: endSel(), servico: escolha.servico }) })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok) { ir.disabled = false; res.innerHTML = '<p class="fr-erro">' + esc(j.erro) + '</p>'; return; }
+        location.href = j.url;
+      }).catch(function () { ir.disabled = false; res.innerHTML = '<p class="fr-erro">Sem conexão. Tente de novo.</p>'; });
+  });
+})();

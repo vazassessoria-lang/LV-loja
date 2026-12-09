@@ -194,3 +194,22 @@ button{font-family:inherit}
 .duas>div{min-width:0}
 .conta-form input,.conta-form select{width:100%;min-width:0;box-sizing:border-box}
 .conta-form input[type=checkbox]{width:auto;margin:0}
+/* finalizar compra + pedido (09/12/2026) */
+.fz-tit{font-weight:500;font-size:17px;margin:26px 0 10px}
+.sc-resumo .fz-tit{margin-top:0}
+.fz-end,.fz-op{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid #e5e5e5;margin-bottom:10px;font-size:14px;cursor:pointer;line-height:1.45}
+.fz-end:has(input:checked),.fz-op:has(input:checked){border-color:var(--preto)}
+.fz-end input,.fz-op input{margin-top:3px;accent-color:var(--preto)}
+.fz-op span{flex:1}.fz-op small{display:block;color:var(--suave);font-size:12px}
+.fz-item{display:flex;gap:10px;align-items:center;font-size:13px;padding:8px 0;border-bottom:1px solid #eee}
+.fz-item img{width:56px;height:84px;object-fit:cover;background:var(--cinza)}
+.fz-item>div{flex:1}
+.fz-total{font-size:17px}
+.pg-finalizar #btn-novo-end{height:40px;margin-bottom:4px}
+.fz-aviso{background:var(--cinza);padding:14px 16px;margin:14px 0;font-size:14px}
+.fz-aviso p{margin:6px 0 0}
+.ped-link{color:inherit;text-decoration:none}
+.ped-status{display:inline-block;padding:4px 10px;font-size:13px;background:var(--cinza)}
+.ped-pago{background:var(--azul);color:var(--branco)}
+.ped-cancelado{background:var(--erro);color:var(--branco)}
+.btn-link{background:none;border:0;text-decoration:underline;cursor:pointer;padding:0;font:inherit;color:inherit}

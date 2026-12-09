@@ -74,7 +74,7 @@ r = await req('/api/sacola', { method: 'POST', body: { acao: 'alterar', produto_
 assert.equal(r.j.qtd_total, 4);
 r = await req('/carrinho/');
 assert.equal(r.st, 200); assert.equal(r.h.get('cache-control'), 'private, no-store');
-assert.match(r.t, /Blusa X/); assert.match(r.t, /Preto · P/); assert.match(r.t, /Você ganhou frete grátis/); assert.match(r.t, /Finalizar compra — em breve/);
+assert.match(r.t, /Blusa X/); assert.match(r.t, /Preto · P/); assert.match(r.t, /Você ganhou frete grátis/); assert.match(r.t, /href="\/finalizar\/">Finalizar compra/);
 r = await req('/api/frete-sacola?cep=01310100');
 assert.equal(r.j.ok, true); assert.equal(r.j.peso_g, 100 + 4 * 400); assert.equal(r.j.opcoes[0].preco, 0, 'gratis acima de 599');
 assert.equal(r.j.opcoes[0].dias_producao, 2, 'item sob encomenda manda no prazo');
