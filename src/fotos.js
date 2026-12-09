@@ -12,9 +12,15 @@ const ORIGEM_CDN = 'https://acdn-us.mitiendanube.com/stores/002/556/611/';
 // Tamanhos que a vitrine usa (img() em views.js). 1024 = o original "-1024-1024".
 export const TAMANHOS = [240, 480, 640, 1024];
 
+// Fotos de produto em PNG/JPG viram WebP: a Nuvemshop tem a mesma foto, do mesmo tamanho, em .webp
+// 3 a 8 vezes mais leve (medido em 09/12/2026: 630 KB jpg -> 249 KB webp; 295 KB png -> 35 KB webp).
+export function emWebp(k) {
+  return /^products\//.test(k) ? k.replace(/-(\d+-0|1024-1024)\.(png|jpe?g)$/i, '-$1.webp') : k;
+}
+
 export function chaveDe(src) {
   const s = String(src || '');
-  return CDN.test(s) ? s.replace(CDN, '').split('?')[0] : null;
+  return CDN.test(s) ? emWebp(s.replace(CDN, '').split('?')[0]) : null;
 }
 
 // URL de foto que a pagina usa: /fotos/<chave> para fotos da loja; qualquer outra fica como esta.
@@ -36,7 +42,15 @@ const decodifica = (k) => { try { return decodeURIComponent(k); } catch (_) { re
 
 // Busca na Nuvemshop e guarda no R2. Devolve { ok, tamanho } ou { ok:false, status }.
 export async function copiarUma(env, chave) {
-  const r = await fetch(ORIGEM_CDN + encodeURI(chave), { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LV-Loja/0.6)' } });
+  const ua = { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LV-Loja/0.6)' } };
+  let r = await fetch(ORIGEM_CDN + encodeURI(chave), ua);
+  // WebP de produto que nao exista: tenta o original (jpg/png) e guarda com o tipo certo no mesmo nome
+  if (!r.ok && /^products\/.*\.webp$/i.test(chave)) {
+    for (const ext of ['jpg', 'png', 'jpeg']) {
+      const r2 = await fetch(ORIGEM_CDN + encodeURI(chave.replace(/\.webp$/i, '.' + ext)), ua);
+      if (r2.ok) { r = r2; break; }
+    }
+  }
   if (!r.ok) return { ok: false, status: r.status };
   const corpo = await r.arrayBuffer();
   if (!corpo.byteLength) return { ok: false, status: 204 };
@@ -74,7 +88,7 @@ export async function todasAsChaves(env) {
     let ims = []; try { ims = JSON.parse(p.imagens || '[]'); } catch (_) {}
     for (const im of ims) {
       const k = chaveDe(im.src); if (!k) continue;
-      for (const t of TAMANHOS) set.add(t >= 1024 ? k : k.replace(/-1024-1024\.(webp|png|jpg|jpeg)$/i, '-' + t + '-0.$1'));
+      for (const t of TAMANHOS) set.add(emWebp(t >= 1024 ? k : k.replace(/-1024-1024\.(webp|png|jpg|jpeg)$/i, '-' + t + '-0.$1')));
     }
   }
   for (const b of BANNERS) for (const s of [b.desktop, b.mobile]) { const k = chaveDe(s); if (k) set.add(k); }
