@@ -4,6 +4,7 @@
 import { esc, brl, parcelas } from './util.js';
 import { BANNERS } from './banners.js';
 import { STATUS_PEDIDO } from './pedidos.js';
+import { DOMINIO, ldScript, ldHome, ldProduto, migalhas, textoDe, metaOg } from './seo.js';
 
 export const MENU = [
   { nome: 'Blusas', h: 'blusas', subs: [['regatas', 'regatas'], ['manga curta', 'manga-curta'], ['manga longa', 'manga-longa2'], ['tricot', 'tricot2']] },
@@ -46,8 +47,8 @@ function menuDrawer() {
 }
 
 export function layout(env, o) {
-  const titulo = o.titulo ? o.titulo + ' | Leticia Vaz Store' : 'Leticia Vaz Store | Moda Feminina';
-  const noindex = env.LOJA_NOINDEX === '1';
+  const titulo = o.tituloCompleto || (o.titulo ? o.titulo + ' | Leticia Vaz Store' : 'Leticia Vaz Store | Moda Feminina');
+  const noindex = env.LOJA_NOINDEX === '1' || !!o.noindex;
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(titulo)}</title>
@@ -56,7 +57,7 @@ ${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}
 ${o.canonical ? '<link rel="canonical" href="' + esc(o.canonical) + '">' : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/loja.css?v=4">
+<link rel="stylesheet" href="/static/loja.css?v=5">
 <link rel="icon" href="/static/logo.webp">
 ${o.head || ''}
 </head><body>
@@ -130,13 +131,55 @@ export function home(env, novidades, blocos) {
     '<section id="novidades"><h2 class="titulo-sec">New</h2>' + grade(novidades) + '</section>' +
     '<div class="faixa">' + adbar(env).replace('class="adbar"', 'class="adbar faixa-meio"') + '</div>' +
     '<section class="tiles">' + tiles + '</section>';
-  return layout(env, { corpo, descricao: 'Moda feminina feita no Brasil: blusas, bodies, calças, vestidos e muito mais.' });
+  const descricao = 'Moda feminina premium: vestidos, blusas, calças, bodies e muito mais. Frete grátis acima de R$599. Compre online com parcelas e primeira compra com 10% OFF.';
+  return layout(env, { corpo, descricao, canonical: DOMINIO + '/',
+    head: metaOg({ titulo: 'Leticia Vaz Store | Moda Feminina', descricao, url: DOMINIO + '/', imagem: BANNERS[0] && BANNERS[0].desktop }) + ldHome().map(ldScript).join('') });
 }
 
-export function paginaCategoria(env, titulo, produtos, caminho, sub) {
+// Titulo/descricao: os de SEO configurados na Nuvemshop; sem eles, o mesmo padrao automatico da Nuvemshop.
+export function seoCategoria(nome, cat, produtos) {
+  const precos = produtos.map((p) => Number(p.preco)).filter((x) => x > 0);
+  const nomes = produtos.slice(0, 2).map((p) => String(p.nome).toLowerCase());
+  return {
+    titulo: (cat && cat.seo_titulo) || ('Comprar ' + String(nome).toLowerCase() + ' em Leticia Vaz Store | Moda Feminina'),
+    descricao: (cat && cat.seo_descricao) || ('Compre online ' + String(nome).toLowerCase() + (precos.length ? ' por ' + brl(Math.min(...precos)) : '') + '.' +
+      (nomes.length ? ' Temos ' + nomes.join(', ') + ' e mais.' : '') + ' Faça seu pedido e pague-o online.'),
+  };
+}
+
+// migalha = [[nome, caminho], ...] ate a categoria atual
+export function paginaCategoria(env, titulo, produtos, caminho, sub, cat, migalha) {
   const subs = sub && sub.length ? '<div class="subcats">' + sub.map((s) => '<a href="' + esc(s[1]) + '">' + esc(s[0]) + '</a>').join('') + '</div>' : '';
-  const corpo = '<div class="cab-cat"><nav class="migalha"><a href="/">Início</a> / ' + esc(titulo) + '</nav><h1>' + esc(titulo) + '</h1>' + subs + '</div>' + grade(produtos);
-  return layout(env, { titulo, corpo, canonical: 'https://www.leticiavazstore.com.br' + caminho });
+  const mig = migalha && migalha.length ? migalha : [[titulo, caminho]];
+  const corpo = '<div class="cab-cat"><nav class="migalha"><a href="/">Início</a>' + mig.map((m, i) => ' / ' + (i < mig.length - 1 ? '<a href="' + esc(m[1]) + '">' + esc(m[0]) + '</a>' : esc(m[0]))).join('') + '</nav><h1>' + esc(titulo) + '</h1>' + subs + '</div>' + grade(produtos);
+  const seo = seoCategoria(titulo, cat, produtos);
+  const url = DOMINIO + caminho;
+  return layout(env, { tituloCompleto: seo.titulo, descricao: seo.descricao, corpo, canonical: url,
+    head: metaOg({ titulo: seo.titulo, descricao: seo.descricao, url, imagem: produtos[0] && produtos[0].imagens[0] && produtos[0].imagens[0].src }) +
+      ldScript(migalhas([['Início', '/']].concat(mig))) });
+}
+
+// ---------- Paginas institucionais ----------
+export function paginaInstitucional(env, pg) {
+  const url = DOMINIO + '/' + pg.handle + '/';
+  const corpo = '<div class="cab-cat cab-inst"><nav class="migalha"><a href="/">Início</a> / ' + esc(pg.titulo) + '</nav><h1>' + esc(pg.titulo) + '</h1></div>' +
+    '<article class="institucional">' + pg.conteudo + '</article>';
+  const descricao = pg.descricao || textoDe(pg.conteudo, 155);
+  return layout(env, { titulo: pg.titulo, descricao, corpo, canonical: url, noindex: !!pg.noindex,
+    head: metaOg({ titulo: pg.titulo + ' | Leticia Vaz Store', descricao, url }) + ldScript(migalhas([['Início', '/'], [pg.titulo, '/' + pg.handle + '/']])) });
+}
+
+export function paginaContato(env) {
+  const corpo = '<div class="conta-box conta-larga"><h1>Contato</h1>' +
+    '<p>Fale com a Leticia Vaz Store! Atendimento por e-mail ou WhatsApp para dúvidas sobre pedidos, trocas, devoluções e disponibilidade de produtos. Respondemos em até 24h.</p>' +
+    '<div class="conta-cards"><div class="cc"><span>WhatsApp</span><a href="https://wa.me/' + WHATS + '">(11) 99529-0000</a></div>' +
+    '<div class="cc"><span>E-mail</span><a href="mailto:vendas@lvstore.com.br">vendas@lvstore.com.br</a></div>' +
+    '<div class="cc"><span>Instagram</span><a href="https://instagram.com/lvstore">@lvstore</a></div></div>' +
+    '<h2>Endereço</h2><p>Rua Advogado Zeferino Vasconcellos, 483 Galpão 2 Lavapés – Bragança Paulista, SP 12903-010</p>' +
+    '<p><a href="/trocas-e-devolucoes/">Trocas e devoluções</a> · <a href="/politica-de-privacidade/">Política de privacidade</a></p></div>';
+  const descricao = 'Fale com a Leticia Vaz Store por WhatsApp ou e-mail: pedidos, trocas, devoluções e disponibilidade de produtos. Respondemos em até 24h.';
+  return layout(env, { tituloCompleto: 'Contato - Leticia Vaz Store | Moda Feminina', descricao, corpo, canonical: DOMINIO + '/contato/',
+    head: metaOg({ titulo: 'Contato - Leticia Vaz Store', descricao, url: DOMINIO + '/contato/' }) });
 }
 
 export function paginaBusca(env, q, produtos) {
@@ -157,11 +200,8 @@ export function paginaProduto(env, p) {
     g.vals.map((x) => '<button type="button" class="var" data-g="' + g.i + '" data-v="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div></div>').join('');
   const prontaAlguma = p.variantes.some((v) => v.disponivel && v.crossdocking === 0);
   const prazoInfo = prontaAlguma ? 'Pronta entrega nas variações marcadas; as demais são produzidas sob encomenda em 2 dias úteis.' : 'Peça produzida sob encomenda: 2 dias úteis de produção + prazo dos Correios.';
-  const ld = {
-    '@context': 'https://schema.org', '@type': 'Product', name: p.nome, image: p.imagens.slice(0, 5).map((i) => i.src),
-    sku: String(p.id), brand: { '@type': 'Brand', name: 'Leticia Vaz Store' },
-    offers: { '@type': 'Offer', priceCurrency: 'BRL', price: Number(p.preco).toFixed(2), availability: p.disponivel ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', url: 'https://www.leticiavazstore.com.br/produtos/' + p.handle + '/' },
-  };
+  const textoDesc = textoDe(p.descricao, 0);
+  const ld = ldProduto(p, textoDesc);
   const corpo = `<div class="produto" data-produto="${esc(p.id)}">
   <div class="galeria">${fotos}</div>
   <div class="info">
@@ -183,10 +223,13 @@ export function paginaProduto(env, p) {
     <div class="descricao">${p.descricao || ''}</div>
   </div>
 </div>
-<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
+${ldScript(ld)}${ldScript(migalhas([['Início', '/'], [p.nome, '/produtos/' + p.handle + '/']]))}`;
+  const url = DOMINIO + '/produtos/' + p.handle + '/';
+  const descricao = p.seo_descricao || textoDe(textoDesc, 155) || ('Compre ' + p.nome + ' na Leticia Vaz Store. Frete grátis acima de R$599.');
+  const tituloCompleto = p.seo_titulo || (p.nome + ' | Leticia Vaz Store');
   return layout(env, {
-    titulo: p.seo_titulo || p.nome, descricao: p.seo_descricao || '', corpo,
-    canonical: 'https://www.leticiavazstore.com.br/produtos/' + p.handle + '/',
+    tituloCompleto, descricao, corpo, canonical: url,
+    head: metaOg({ tipo: 'product', titulo: tituloCompleto, descricao, url, imagem: p.imagens[0] && p.imagens[0].src, preco: p.preco }),
   });
 }
 

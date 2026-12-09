@@ -51,7 +51,7 @@ assert.equal(n.preco, 199.99, 'preco = menor entre as disponiveis'); assert.equa
 const env = { DB: d1Falso(), DASHBOARD_URL: 'https://painel.teste', LOJA_NOINDEX: '1', FRETE_GRATIS_ACIMA: '599' };
 await garantirSchema(env);
 const db = env.DB._db;
-db.prepare("INSERT INTO categorias VALUES (100,'blusas','Blusas',0,NULL),(101,'regatas','Regatas',100,NULL)").run();
+db.prepare("INSERT INTO categorias (id, handle, nome, parent, sincronizado_em) VALUES (100,'blusas','Blusas',0,NULL),(101,'regatas','Regatas',100,NULL)").run();
 db.prepare(`INSERT INTO produtos (id, handle, nome, descricao, preco, preco_de, imagens, categorias, variantes, atributos, disponivel, crossdocking, criado_em, ativo)
   VALUES (9,'blusa-x','Blusa X','<p>oi</p>',199.99,NULL,?,?,?,?,1,0,'2026-11-01',1)`).run(JSON.stringify(n.imagens), JSON.stringify([101]), JSON.stringify(n.variantes), JSON.stringify(n.atributos));
 db.prepare('INSERT INTO produto_categoria VALUES (9,101)').run();

@@ -44,6 +44,21 @@ Sincronizar na hora: `POST /api/admin/sync` com `X-Scheduler-Key`.
   Outras acoes: `"bling"` (`simular` e' o padrao; `simular:false` reenvia), `"cancelar"`, `"ver"`.
   Quando a Appmax entrar, o aviso de pagamento chama `marcarPago()` (src/pedidos.js).
 
-## Status (09/12/2026, v0.4)
-Pronto: vitrine, frete e prazo, sacola, conta por CPF, endereços, finalizar compra, pedido -> Bling.
-Falta: pagamento (Appmax), pontos LV Club dos pedidos daqui, trocas (TroqueCommerce), fotos no R2, SEO/sitemap.
+## SEO (v0.5, 09/12/2026)
+- `/sitemap.xml` (home, /produtos/, /contato/, paginas, TODAS as categorias com caminho completo, produtos com foto)
+  e `robots.txt` com `Sitemap:`. Enquanto `LOJA_NOINDEX="1"` o robots continua bloqueando tudo.
+- URLs sempre no dominio final (www.leticiavazstore.com.br), iguais as da Nuvemshop: conferidas as 1.826 do
+  sitemap atual em 09/12/2026.
+- Dados estruturados: Product com uma Offer por variacao (preco, estoque, SKU, GTIN valido), BreadcrumbList,
+  Organization + WebSite (busca). Titulo/descricao: os de SEO da Nuvemshop (produto e categoria); sem eles,
+  o mesmo padrao automatico da Nuvemshop. Open Graph pra compartilhar no WhatsApp/Instagram.
+- Paginas institucionais copiadas do site atual (`src/paginas.js`, rota `POST /api/admin/paginas/importar`).
+  **Reimportar antes da virada** se alguma for editada na Nuvemshop. Paginas que sao programa (LV Club, quiz,
+  avaliacao, feed) tem redirecionamento TEMPORARIO (302) em `REDIRECIONAR_TEMP` ate ganharem versao aqui.
+- Redirecionamentos 301: `/search/` -> `/busca`, `/account/*` -> `/conta/`, `/comprar/` `/checkout/*` -> `/carrinho/`,
+  `/{categoria}/page/N/` -> `/{categoria}/`.
+- Fotos das paginas e produtos ainda no CDN da Nuvemshop: copiar pro R2 antes de cancelar a Nuvemshop.
+
+## Status (09/12/2026, v0.5)
+Pronto: vitrine, frete e prazo, sacola, conta por CPF, endereços, finalizar compra, pedido -> Bling, SEO.
+Falta: pagamento (Appmax), pontos LV Club dos pedidos daqui, página do LV Club, trocas (TroqueCommerce), fotos no R2.
