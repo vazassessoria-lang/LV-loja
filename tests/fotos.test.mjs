@@ -83,4 +83,13 @@ while (!j.terminou && volta++ < 20) j = await copiar({ inicio: j.proximo, max: 3
 assert.equal(j.terminou, true);
 for (const k of chaves) assert.ok(r2.has(k), 'copiou ' + k);
 const p0 = puts; j = await copiar({ inicio: 0, max: 50 }); assert.equal(j.copiadas, 0); assert.equal(j.ja_estavam, chaves.length); assert.equal(puts, p0, 'nao copia de novo');
+// tudo ja copiado: o lote para antes do limite de operacoes da Cloudflare (nao consulta milhares de uma vez)
+const muitas = Array.from({ length: 2000 }, (_, k) => 'products/m' + k + '-1024-1024.webp');
+const imgs = muitas.map((k, n) => ({ id: n, src: CDN + k }));
+env.DB._db.prepare('UPDATE produtos SET imagens = ? WHERE id = 9').run(JSON.stringify(imgs));
+for (const k of await todasAsChaves(env)) r2.set(k, { corpo: new Uint8Array([1]), meta: {} });
+let heads = 0; const h0 = FOTOS.head; FOTOS.head = async (k) => { heads++; return h0(k); };
+j = await copiar({ inicio: 0, max: 900 });
+assert.ok(heads <= 900, 'consultou ' + heads); assert.equal(j.terminou, false); assert.ok(j.proximo > 0);
+FOTOS.head = h0;
 console.log('OK - todos os testes de fotos (R2) passaram');

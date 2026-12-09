@@ -106,10 +106,11 @@ export async function todasAsChaves(env) {
 // Copia um lote: comeca em 'inicio' (posicao na lista) e para depois de 'maxBuscas' downloads.
 export async function copiarLote(env, inicio, maxBuscas) {
   const chaves = await todasAsChaves(env);
-  let i = Math.max(0, Number(inicio) || 0), buscas = 0, copiadas = 0, ja = 0, bytes = 0;
+  let i = Math.max(0, Number(inicio) || 0), buscas = 0, copiadas = 0, ja = 0, bytes = 0, ops = 0;
   const falhas = [];
   const max = Math.max(1, Math.min(Number(maxBuscas) || 40, 900));
-  while (i < chaves.length && buscas < max) {
+  // a Cloudflare limita ~1000 operacoes por chamada: cada consulta ao R2 conta 1, cada copia ~2 (baixar + gravar)
+  while (i < chaves.length && buscas < max && ops < 880) {
     // confere de 6 em 6 o que ja esta no R2 e copia o que falta, em paralelo (limite de 6 conexoes)
     const grupo = chaves.slice(i, i + 6);
     const existe = await Promise.all(grupo.map((k) => env.FOTOS.head(k)));
@@ -117,7 +118,7 @@ export async function copiarLote(env, inicio, maxBuscas) {
     ja += grupo.length - faltam.length;
     const res = await Promise.all(faltam.map((k) => copiarUma(env, k).catch((e) => ({ ok: false, status: String(e.message).slice(0, 80) }))));
     res.forEach((r, n) => { if (r.ok) { copiadas++; bytes += r.tamanho; } else falhas.push({ chave: faltam[n], status: r.status }); });
-    buscas += faltam.length; i += grupo.length;
+    buscas += faltam.length; i += grupo.length; ops += grupo.length + 2 * faltam.length;
   }
   return { total: chaves.length, proximo: i, terminou: i >= chaves.length, copiadas, ja_estavam: ja, falhas, bytes };
 }
