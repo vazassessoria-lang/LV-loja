@@ -66,6 +66,12 @@ r = await req('/fotos/rte/indique%20e%20ganhe%20oficial(1).png'); assert.equal(r
 assert.equal(buscas.at(-1), CDN + 'rte/indique%20e%20ganhe%20oficial(1).png'); assert.ok(r2.has('rte/indique e ganhe oficial(1).png'));
 r = await req('/fotos/a%2F..%2Fsegredo'); assert.equal(r.status, 404, 'nao sai da pasta');
 // copia em massa
+env.DB._db.exec("CREATE TABLE IF NOT EXISTS paginas (handle TEXT PRIMARY KEY, titulo TEXT, descricao TEXT, conteudo TEXT, noindex INTEGER DEFAULT 0, importado_em TEXT)");
+env.DB._db.prepare("INSERT INTO paginas (handle, conteudo) VALUES ('influ', ?)").run('<img src="https://d2r9epyceweg5n.cloudfront.net/stores/002/556/611/rte/indique%20e%20ganhe%20oficial(1).png"><div style="background:url(https://acdn-us.mitiendanube.com/stores/002/556/611/rte/fundo.png)">');
+const comPaginas = await todasAsChaves(env);
+assert.ok(comPaginas.includes('rte/indique e ganhe oficial(1).png'), 'nome com parenteses inteiro');
+assert.ok(comPaginas.includes('rte/fundo.png'), 'url() do CSS sem o parentese de fechar');
+env.DB._db.exec('DELETE FROM paginas');
 const chaves = await todasAsChaves(env);
 assert.equal(chaves.length, 2 * 4 + new Set(BANNERS.flatMap((b) => [b.desktop, b.mobile])).size, '2 fotos x 4 tamanhos + banners (sem repetir)');
 r = await req('/api/admin/fotos/copiar', { method: 'POST', body: '{}' }); assert.equal(r.status, 401);

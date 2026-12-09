@@ -94,8 +94,10 @@ export async function todasAsChaves(env) {
   for (const b of BANNERS) for (const s of [b.desktop, b.mobile]) { const k = chaveDe(s); if (k) set.add(k); }
   try {
     const pags = (await env.DB.prepare('SELECT conteudo FROM paginas').all()).results || [];
-    for (const p of pags) for (const m of String(p.conteudo || '').matchAll(/\/fotos\/([^"'\s)>]+)|(?:https?:)?\/\/[^"'\s)>]+/g)) {
-      const k = m[1] || chaveDe(m[0]); if (k) set.add(k);
+    // parenteses fazem parte de nomes como "indique e ganhe oficial(1).png": so corta o ')' que sobra (url(...) do CSS)
+    const fecha = (u) => { while (u.endsWith(')') && (u.split('(').length < u.split(')').length)) u = u.slice(0, -1); return u; };
+    for (const p of pags) for (const m of String(p.conteudo || '').matchAll(/\/fotos\/([^"'\s>]+)|(?:https?:)?\/\/[^"'\s>]+/g)) {
+      const k = m[1] ? fecha(m[1]) : chaveDe(fecha(m[0])); if (k) set.add(k);
     }
   } catch (_) {}
   return [...new Set([...set].map(decodifica))].filter(chaveValida).sort();
